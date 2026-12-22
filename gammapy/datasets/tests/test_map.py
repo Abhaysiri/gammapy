@@ -2144,6 +2144,66 @@ def test_slice_by_idx():
     assert_allclose(axis.edges[0].value, 0.210175, rtol=1e-5)
 
 
+@pytest.mark.parametrize(
+    "method, args",
+    [
+        ("slice_by_idx", ({"energy": slice(1, 3)},)),
+        ("slice_by_energy", (1 * u.TeV, 5 * u.TeV)),
+        ("cutout", (SkyCoord(0, 0, unit="deg"), 1 * u.deg)),
+        ("downsample", (2,)),
+        ("pad", (1,)),
+        ("resample_energy_axis", (MapAxis.from_energy_bounds("1 TeV", "10 TeV", 2),)),
+        ("to_image", ()),
+        (
+            "to_region_map_dataset",
+            (CircleSkyRegion(SkyCoord("0d", "0d"), 0.5 * u.deg),),
+        ),
+        ("to_spectrum_dataset", (CircleSkyRegion(SkyCoord("0d", "0d"), 0.5 * u.deg),)),
+    ],
+)
+def test_stat_type_is_propagated(method, args):
+    axis = MapAxis.from_energy_bounds("1 TeV", "10 TeV", nbin=4)
+    axis_true = MapAxis.from_energy_bounds("1 TeV", "10 TeV", 4, name="energy_true")
+    geom = WcsGeom.create(skydir=(0, 0), binsz=0.5, width=(2, 2), axes=[axis])
+
+    dataset = MapDataset.create(geom, energy_axis_true=axis_true, binsz_irf=0.5)
+    dataset.background.data += 1
+    dataset.mask_safe.data[...] = True
+    dataset.stat_type = "cash_weighted"
+
+    new = getattr(dataset, method)(*args)
+
+    assert new.stat_type == "cash_weighted"
+    assert new.background.data.sum() > 0
+
+
+@pytest.mark.parametrize(
+    "method, args",
+    [
+        ("slice_by_idx", ({"energy": slice(1, 3)},)),
+        ("cutout", (SkyCoord(0, 0, unit="deg"), 1 * u.deg)),
+        ("downsample", (2,)),
+        ("resample_energy_axis", (MapAxis.from_energy_bounds("1 TeV", "10 TeV", 2),)),
+    ],
+)
+def test_stat_type_is_propagated_onoff(method, args):
+    axis = MapAxis.from_energy_bounds("1 TeV", "10 TeV", nbin=4)
+    geom = WcsGeom.create(skydir=(0, 0), binsz=0.5, width=(2, 2), axes=[axis])
+    ones = Map.from_geom(geom, data=1.0)
+
+    dataset = MapDatasetOnOff(
+        counts=ones,
+        counts_off=ones,
+        acceptance=ones,
+        acceptance_off=ones,
+        mask_safe=Map.from_geom(geom, data=True),
+    )
+    assert getattr(dataset, method)(*args).stat_type == "wstat"
+
+    dataset.stat_type = "chi2"
+    assert getattr(dataset, method)(*args).stat_type == "chi2"
+
+
 def test_plot_residual_onoff():
     axis = MapAxis.from_energy_bounds(1, 10, 2, unit="TeV")
     geom = WcsGeom.create(npix=(10, 10), binsz=0.05, axes=[axis])

@@ -1,0 +1,1 @@
+Keep ``stat_type`` and the background when slicing, cutting out or resampling a `~gammapy.datasets.MapDataset`.

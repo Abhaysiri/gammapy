@@ -1970,8 +1970,9 @@ class MapDataset(Dataset):
         ]:
             kwargs[key] = getattr(dataset, key)
 
-        if self.stat_type == "cash":
+        if self.stat_type in ["cash", "cash_weighted"]:
             kwargs["background"] = dataset.background
+            kwargs["stat_type"] = self.stat_type
 
         return SpectrumDataset(**kwargs)
 
@@ -1996,7 +1997,12 @@ class MapDataset(Dataset):
             The resulting reduced dataset.
         """
         name = make_name(name)
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
 
         if not self.counts.geom.is_region:
             region_mask = (
@@ -2037,7 +2043,7 @@ class MapDataset(Dataset):
                 region, np.sum, weights=self.mask_safe
             )
 
-        if self.stat_type == "cash" and self.background:
+        if self.stat_type in ["cash", "cash_weighted"] and self.background:
             kwargs["background"] = self.npred_background().to_region_nd_map(
                 region, func=np.sum, weights=self.mask_safe
             )
@@ -2078,7 +2084,12 @@ class MapDataset(Dataset):
             Cutout map dataset.
         """
         name = make_name(name)
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
         cutout_kwargs = {"position": position, "width": width, "mode": mode}
 
         if self.counts is not None:
@@ -2087,7 +2098,7 @@ class MapDataset(Dataset):
         if self.exposure is not None:
             kwargs["exposure"] = self.exposure.cutout(**cutout_kwargs)
 
-        if self.background is not None and self.stat_type == "cash":
+        if self.background is not None and self.stat_type in ["cash", "cash_weighted"]:
             kwargs["background"] = self.background.cutout(**cutout_kwargs)
 
         if self.edisp is not None:
@@ -2133,7 +2144,12 @@ class MapDataset(Dataset):
 
         name = make_name(name)
 
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
 
         if self.counts is not None:
             if axis_name in [None, "energy"]:
@@ -2154,7 +2170,7 @@ class MapDataset(Dataset):
             else:
                 kwargs["exposure"] = self.exposure.copy()
 
-        if self.background is not None and self.stat_type == "cash":
+        if self.background is not None and self.stat_type in ["cash", "cash_weighted"]:
             if axis_name in [None, "energy"]:
                 kwargs["background"] = self.background.downsample(
                     factor=factor,
@@ -2227,7 +2243,12 @@ class MapDataset(Dataset):
 
         """
         name = make_name(name)
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
 
         if self.counts is not None:
             kwargs["counts"] = self.counts.pad(pad_width=pad_width, mode=mode)
@@ -2292,7 +2313,12 @@ class MapDataset(Dataset):
         <BLANKLINE>
         """
         name = make_name(name)
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
 
         if self.counts is not None:
             kwargs["counts"] = self.counts.slice_by_idx(slices=slices)
@@ -2300,7 +2326,7 @@ class MapDataset(Dataset):
         if self.exposure is not None:
             kwargs["exposure"] = self.exposure.slice_by_idx(slices=slices)
 
-        if self.background is not None and self.stat_type == "cash":
+        if self.background is not None and self.stat_type in ["cash", "cash_weighted"]:
             kwargs["background"] = self.background.slice_by_idx(slices=slices)
 
         if self.edisp is not None:
@@ -2387,7 +2413,12 @@ class MapDataset(Dataset):
             Resampled dataset.
         """
         name = make_name(name)
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": name,
+            "meta_table": self.meta_table,
+            "stat_type": self.stat_type,
+        }
 
         if self.exposure:
             kwargs["exposure"] = self.exposure
@@ -2410,7 +2441,7 @@ class MapDataset(Dataset):
                 axis=energy_axis, weights=self.mask_safe
             )
 
-        if self.background is not None and self.stat_type == "cash":
+        if self.background is not None and self.stat_type in ["cash", "cash_weighted"]:
             kwargs["background"] = self.background.resample_axis(
                 axis=energy_axis, weights=self.mask_safe
             )
@@ -2886,6 +2917,10 @@ class MapDatasetOnOff(MapDataset):
         if np.isscalar(acceptance_off):
             acceptance_off = Map.from_geom(dataset._geom, data=acceptance_off)
 
+        kwargs = {}
+        if isinstance(dataset, MapDatasetOnOff):
+            kwargs["stat_type"] = dataset.stat_type
+
         return cls(
             models=dataset.models,
             counts=dataset.counts,
@@ -2900,6 +2935,7 @@ class MapDatasetOnOff(MapDataset):
             gti=dataset.gti,
             name=name,
             meta_table=dataset.meta_table,
+            **kwargs,
         )
 
     def to_map_dataset(self, name=None):
